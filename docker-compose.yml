@@ -12,6 +12,7 @@ services:
         - "5432:5432"
       volumes:
         - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/postgres:/var/lib/postgresql/data
+        # PostgreSQL 官方 Docker 镜像在第一次初始化数据库的时候，会自动执行这个目录中的 SQL 脚本和 shell 脚本，/docker-entrypoint-initdb.d 不是每次启动 PostgreSQL 都执行
         - ./init-scripts/postgresql:/docker-entrypoint-initdb.d
       healthcheck:
         test: ["CMD-SHELL", "pg_isready -U user -d hello_pg"]
@@ -51,6 +52,7 @@ services:
       - "27017:27017"
     volumes:
       - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/mongo:/data/db
+      # 初始化脚本挂载到容器中，确保在数据库启动时执行脚本
       - ./init-scripts/mongodb:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')", "-u", "mongo_user", "-p", "mongo_pass123", "--authenticationDatabase", "admin"]
