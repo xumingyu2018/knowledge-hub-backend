@@ -9,6 +9,7 @@ import {
 
 @Module({
   imports: [
+    // MongooseModule.forFeature 允许我们在模块中定义 Mongoose 模型
     MongooseModule.forFeature([
       { name: DocumentContent.name, schema: DocumentContentSchema },
     ]),
