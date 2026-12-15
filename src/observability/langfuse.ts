@@ -19,8 +19,9 @@ export function isLangfuseEnabled(): boolean {
 
 export function startLangfuseTracing(): void {
   if (sdk || !isLangfuseEnabled()) return;
+  // 上报到 Langfuse 的 OTLP 端点，Langfuse 会自动把数据转发到 OpenTelemetry Collector。
   sdk = new NodeSDK({
-    spanProcessors: [new LangfuseSpanProcessor()],
+    spanProcessors: [new LangfuseSpanProcessor()], // 自动收集的数据
   });
   sdk.start();
   logger.log(
@@ -41,6 +42,7 @@ export async function withObservation<T>(
   if (!isLangfuseEnabled()) {
     return run(() => undefined);
   }
+  // 自主上报的数据
   return startActiveObservation(name, async (span) =>
     run((fields) => {
       span.update(fields);
