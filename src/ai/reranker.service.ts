@@ -2,19 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ChunkHit } from '../pipeline/types/pipeline.types';
 
-interface DashScopeRerankResponse {
-  output?: {
-    results?: Array<{
-      index: number;
-      relevance_score: number;
-    }>;
-  };
+interface SiliconFlowRerankResponse {
+  results?: Array<{ index: number; relevance_score: number }>;
   message?: string;
-  code?: string;
+  code?: number | string;
 }
 
 /**
- * 文本 reranker（DashScope text-rerank）。
+ * 文本重排（硅基流动 BGE）。
  *
  * <p>对 RRF 粗排后的候选块打相关性分。未配置或调用失败时返回 null，由上层降级为 RRF 顺序。</p>
  */
@@ -29,17 +24,10 @@ export class RerankerService {
   constructor(config: ConfigService) {
     this.enabled =
       config.get<string>('RAG_RERANK_ENABLED', 'true') !== 'false';
-    this.apiKey =
-      config.get<string>('RERANK_API_KEY') ||
-      config.get<string>('DASHSCOPE_API_KEY') ||
-      config.get<string>('OPENAI_API_KEY') ||
-      undefined;
-    this.model = config.get('RAG_RERANK_MODEL', 'qwen3-rerank');
-    const host = config.get(
-      'RERANK_BASE_URL',
-      'https://dashscope.aliyuncs.com',
-    );
-    this.endpoint = `${host.replace(/\/$/, '')}/api/v1/services/rerank/text-rerank/text-rerank`;
+    this.apiKey = config.get<string>('RERANK_API_KEY')?.trim();
+    this.model = config.get('RAG_RERANK_MODEL', 'BAAI/bge-reranker-v2-m3');
+    const host = config.get('RERANK_BASE_URL', 'https://api.siliconflow.cn');
+    this.endpoint = `${host.replace(/(?:\/v1)?\/?$/, '')}/v1/rerank`;
   }
 
   isEnabled(): boolean {
@@ -71,17 +59,14 @@ export class RerankerService {
         },
         body: JSON.stringify({
           model: this.model,
-          input: { query, documents },
-          parameters: {
-            return_documents: false,
-            top_n: Math.min(topN, candidates.length),
-          },
+          query,
+          documents,
+          return_documents: false,
+          top_n: Math.min(topN, candidates.length),
         }),
       });
 
-      const body = (await response.json()) as DashScopeRerankResponse & {
-        results?: Array<{ index: number; relevance_score: number }>;
-      };
+      const body = (await response.json()) as SiliconFlowRerankResponse;
       if (!response.ok) {
         this.logger.warn(
           `Rerank 调用失败：status=${response.status}, code=${body.code ?? ''}, message=${body.message ?? ''}`,
@@ -89,7 +74,7 @@ export class RerankerService {
         return null;
       }
 
-      const results = body.output?.results ?? body.results ?? [];
+      const results = body.results ?? [];
       if (!results.length) {
         this.logger.warn('Rerank 返回空结果，降级为 RRF');
         return null;
